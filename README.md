@@ -14,7 +14,10 @@ credentials, ever.
 
 ## how it works
 
-stdlib-only Python http service, loopback only (`127.0.0.1:8028`).
+Python http service, loopback only (`127.0.0.1:8028`). the protocol
+shell (`service.py`) is stdlib-only; the downloader (`dl.py`) is not —
+it needs the packages in `requirements.txt` plus system
+ffmpeg/ffprobe (see "run it").
 every request must carry an HMAC signature (timestamp + nonce +
 method + path + body, ±300s window, replay cache); an unset secret
 means the service refuses to start.
@@ -44,15 +47,35 @@ status 400; anything unexpected is a bare 500.
 
 ## run it
 
-prerequisites: Python 3, plus yt-dlp and gallery-dl. fitting an
-oversized file under the attachment cap also shells out to `ffmpeg`
-(video) and uses Pillow (images), neither of which is in
-`requirements.txt` — install them too if you want that path to work:
+prerequisites: Python 3, the packages in `requirements.txt`
+(yt-dlp for video/audio, gallery-dl for images/carousels, Pillow
+for shrinking oversized images, httpx for direct-media fetches and
+the og-tag post scrape), and system `ffmpeg` + `ffprobe` on PATH
+(e.g. `apt install ffmpeg`, which provides both — not a pip
+package).
+
+install into the same Python that runs `service.py`: yt-dlp and
+gallery-dl are invoked as `sys.executable -m yt_dlp` /
+`-m gallery_dl`, so another environment's install is invisible
+to them.
 
 ```sh
 pip install -r requirements.txt
 CLOWN_TOY_SECRET=<shared-secret> python3 service.py
 ```
+
+what breaks without each:
+
+- no Pillow: an image over the 24 MiB cap fails in `shrink_image`
+  with an import error instead of being shrunk to fit.
+- no httpx: direct-media urls and the og-tag post-text fallback
+  fail with an import error; yt-dlp/gallery-dl downloads still work.
+- no ffmpeg/ffprobe: an oversized video can't be compressed
+  (`compress_video` probes with ffprobe, re-encodes with ffmpeg,
+  and reports the tool "isn't installed on this box"), and yt-dlp
+  can't merge separate video+audio streams
+  (`--merge-output-format mp4`) or extract mp3 audio
+  (`-x --audio-format mp3`).
 
 config is two environment variables:
 
