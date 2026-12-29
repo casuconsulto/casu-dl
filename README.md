@@ -100,3 +100,9 @@ path could run isolated; the bot-side router, gate, and cooldowns
 live in the casu-clown repo, which also documents the invoke protocol
 this service speaks. in oz's deployment it runs on the same server as
 the bot, loopback only, with no public route.
+
+## glossary
+
+| term | meaning |
+|---|---|
+| oz | the maintainer |
