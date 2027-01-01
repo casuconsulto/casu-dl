@@ -14,10 +14,17 @@ credentials, ever.
 
 ## how it works
 
-Python http service, loopback only (`127.0.0.1:8028`). the protocol
-shell (`service.py`) is stdlib-only; the downloader (`dl.py`) is not —
-it needs the packages in `requirements.txt` plus system
-ffmpeg/ffprobe (see "run it").
+javascript/bun http service, loopback only (`127.0.0.1:8028`),
+rewritten from python 2026-12-28 (oz ruling: javascript runtime
+everywhere possible). protocol shell `src/service.js`, discord
+fitting `src/dl.js`, download core vendored from delegate-fetch-js
+(`src/vendor/`, source of truth there; `bun scripts/sync-vendor.mjs`
+refreshes). instagram post endpoints are handled by its own
+platform adapter — anonymous session, logged-out page payload,
+every carousel child, no upstream tool. other platforms use
+yt-dlp/gallery-dl binaries from PATH when present. system
+ffmpeg/ffprobe for size fitting. the python implementation
+(`service.py`/`dl.py`) remains in tree and on the box as rollback.
 every request must carry an HMAC signature (timestamp + nonce +
 method + path + body, ±300s window, replay cache); an unset secret
 means the service refuses to start.
@@ -38,60 +45,48 @@ status 400; anything unexpected is a bare 500.
 
 ## structure
 
-- `service.py` — the protocol shell: auth, routing, reply envelope
-- `dl.py` — the downloader (yt-dlp for video/audio, gallery-dl for
-  images/carousels, og-tag scrape for text), SSRF guard, size fitting
+- `src/service.js` — the protocol shell: auth, routing, reply envelope
+- `src/dl.js` — discord fitting (24 MiB cap, ffmpeg compress/shrink)
+- `src/vendor/` — download core vendored from delegate-fetch-js
+  (yt-dlp/gallery-dl subprocess routes, instagram adapter, SSRF guard)
 - `manifest.json` — the bot-facing command declaration (name, params,
   cooldowns, gate)
-- `test_dl.py`, `test_service.py` — tests (see `TESTING.md`)
+- `service.py`, `dl.py` — python implementation, kept as rollback
+- `tests/service.test.js` — bun tests; `test_dl.py`, `test_service.py`
+  — python rollback tests (see `TESTING.md`)
 
 ## run it
 
-prerequisites: Python 3, the packages in `requirements.txt`
-(yt-dlp for video/audio, gallery-dl for images/carousels, Pillow
-for shrinking oversized images, httpx for direct-media fetches and
-the og-tag post scrape), and system `ffmpeg` + `ffprobe` on PATH
-(e.g. `apt install ffmpeg`, which provides both — not a pip
-package).
-
-install into the same Python that runs `service.py`: yt-dlp and
-gallery-dl are invoked as `sys.executable -m yt_dlp` /
-`-m gallery_dl`, so another environment's install is invisible
-to them.
+prerequisites: bun, system `ffmpeg` + `ffprobe` on PATH, and
+yt-dlp/gallery-dl binaries for the non-instagram platform routes
+(on ec2 these are the venv entrypoints; point `FETCH_YTDLP` /
+`FETCH_GALLERY_DL` at them, or put them on PATH — missing tool =
+that route walls with a plain error, instagram/direct still work).
 
 ```sh
-pip install -r requirements.txt
-CLOWN_TOY_SECRET=<shared-secret> python3 service.py
+CLOWN_TOY_SECRET=<shared-secret> bun src/service.js
 ```
 
-what breaks without each:
-
-- no Pillow: an image over the 24 MiB cap fails in `shrink_image`
-  with an import error instead of being shrunk to fit.
-- no httpx: direct-media urls and the og-tag post-text fallback
-  fail with an import error; yt-dlp/gallery-dl downloads still work.
-- no ffmpeg/ffprobe: an oversized video can't be compressed
-  (`compress_video` probes with ffprobe, re-encodes with ffmpeg,
-  and reports the tool "isn't installed on this box"), and yt-dlp
-  can't merge separate video+audio streams
-  (`--merge-output-format mp4`) or extract mp3 audio
-  (`-x --audio-format mp3`).
-
-config is two environment variables:
+config is environment variables:
 
 - `CLOWN_TOY_SECRET` — required, fail-closed. the bot holds the same
   value as `MU_TOY_DL_SECRET` in its own env; the secret is per-service
   and never shared with other services.
 - `CASU_DL_PORT` — listen port (default 8028)
+- `FETCH_YTDLP`, `FETCH_GALLERY_DL` — tool binary paths (default: PATH)
+
+python rollback: `pip install -r requirements.txt` into the venv,
+then `venv/bin/python service.py` with the same env (yt-dlp/gallery-dl
+invoked as `sys.executable -m yt_dlp` / `-m gallery_dl` there).
 
 ## tests
 
 ```sh
-python3 -m pytest -q test_*.py
+bun test
+python3 -m unittest discover -p 'test_*.py'   # rollback suite
 ```
 
-stdlib + unittest mocks, no network. dated results live in
-`TESTING.md`.
+no network. dated results live in `TESTING.md`.
 
 ## notes
 

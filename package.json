@@ -1,0 +1,1 @@
+{"description":"dl toy service for mu: public media url in, discord-sized attachment out (javascript/bun)","engines":{"bun":">=1.1"},"name":"casu-dl","scripts":{"serve":"bun src/service.js","sync-vendor":"bun scripts/sync-vendor.mjs","test":"bun test"},"type":"module","version":"2.0.0"}
